@@ -19,7 +19,7 @@ export function getInitialState(content: SerializedEditorState | string | null |
             // Skúsime, či to nie je už platný JSON string
             JSON.parse(content);
             return content;
-        } catch (e) {
+        } catch {
             // Ak to nie je JSON, je to starý čistý text. Vygenerujeme nový platný JSON.
             const textState = JSON.parse(EMPTY_STATE);
             textState.root.children[0].children.push({

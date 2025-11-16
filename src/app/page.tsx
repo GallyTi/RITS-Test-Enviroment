@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { Pagination, PaginationContent, PaginationItem, PaginationNext, PaginationPrevious } from "@/components/ui/pagination";
 import Link from "next/link";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import UserNav from "@/components/UserNav"; 
 import { PlusCircle, Trash2, AlertTriangle, ListChecks, CheckCircle, XCircle, Hourglass, Pencil, Check, X } from "lucide-react"; 
@@ -68,10 +68,10 @@ export default function HomePage() {
         toast.error("Failed to load dashboard data.");
     } else {
         if (testsData && testsData.length > 0) {
-            const formattedData: TestCase[] = testsData.map((tc: any) => ({
+            const formattedData: TestCase[] = testsData.map((tc: TestCase) => ({
                 id: tc.id, title: tc.title, description: tc.description, responsible: tc.responsible,
-                status: tc.status as TestCaseStatus, dateCompleted: tc.date_completed, category: tc.category,
-                failureReason: tc.failure_reason, updated_at: tc.updated_at, updated_by: tc.updated_by,
+                status: tc.status as TestCaseStatus, dateCompleted: tc.dateCompleted, category: tc.category,
+                failureReason: tc.failureReason, updated_at: tc.updated_at, updated_by: tc.updated_by,
                 created_by: tc.created_by, steps: []
             }));
             setTests(formattedData);
@@ -162,7 +162,7 @@ export default function HomePage() {
         <CardContent className="p-4 flex flex-col md:flex-row items-center gap-4">
             <div className="w-full md:w-1/2"><Label htmlFor="search">Search (in Title, Desc, Steps)</Label><Input id="search" placeholder="..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} /></div>
             <div className="w-full md:w-1/4"><Label htmlFor="category-filter">Category</Label><Select value={categoryFilter} onValueChange={setCategoryFilter}><SelectTrigger id="category-filter"><SelectValue /></SelectTrigger><SelectContent>{uniqueCategories.map(cat => (<SelectItem key={cat} value={cat}>{cat}</SelectItem>))}</SelectContent></Select></div>
-            <div className="w-full md:w-1/4"><Label htmlFor="status-filter">Status</Label><Select value={statusFilter} onValueChange={(val) => setStatusFilter(val as any)}><SelectTrigger id="status-filter"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="All">All</SelectItem><SelectItem value="Not Started">Not Started</SelectItem><SelectItem value="In Progress">In Progress</SelectItem><SelectItem value="Passed">Passed</SelectItem><SelectItem value="Failed">Failed</SelectItem></SelectContent></Select></div>
+            <div className="w-full md:w-1/4"><Label htmlFor="status-filter">Status</Label><Select value={statusFilter} onValueChange={(val: TestCaseStatus | 'All') => setStatusFilter(val)}><SelectTrigger id="status-filter"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="All">All</SelectItem><SelectItem value="Not Started">Not Started</SelectItem><SelectItem value="In Progress">In Progress</SelectItem><SelectItem value="Passed">Passed</SelectItem><SelectItem value="Failed">Failed</SelectItem></SelectContent></Select></div>
         </CardContent>
       </Card>
 
@@ -208,7 +208,7 @@ export default function HomePage() {
                         <TableCell className="text-right flex justify-end items-center space-x-2">
                           <Link href={`/tests/${testCase.id}`}><Button variant="outline" size="sm">View Details</Button></Link>
                           {(user?.id === testCase.created_by || profile?.role === 'admin') && (
-                            <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" size="icon"><Trash2 className="h-4 w-4 text-destructive" /></Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle><AlertDialogDescription>This will permanently delete "{testCase.title}" and all its steps.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => handleDeleteTest(testCase.id)}>Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
+                            <AlertDialog><AlertDialogTrigger asChild><Button variant="ghost" size="icon"><Trash2 className="h-4 w-4 text-destructive" /></Button></AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle><AlertDialogDescription>This will permanently delete &quot;{testCase.title}&quot; and all its steps.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => handleDeleteTest(testCase.id)}>Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
                           )}
                         </TableCell>
                     </TableRow>
