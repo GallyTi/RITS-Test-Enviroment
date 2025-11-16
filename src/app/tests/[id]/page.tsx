@@ -1,17 +1,17 @@
 'use client';
 
-import { TestCase, TestCaseStatus, TestStep, TestStepStatus, StepComment, UserProfile, StepHistory } from "@/types";
+import { TestCase, TestCaseStatus, TestStep, TestStepStatus, StepComment, UserProfile } from "@/types";
 import { notFound, useRouter, useParams } from "next/navigation";
-import { useState, useEffect, Fragment, useRef } from "react";
+import { useState, useEffect, Fragment, useRef, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabaseClient";
 import { useAuth } from "@/context/AuthContext";
 import { v4 as uuidv4 } from 'uuid';
 import { formatDistanceToNow } from 'date-fns';
-import { $getRoot, EditorState, LexicalEditor } from 'lexical';
+import { $getRoot, EditorState } from 'lexical';
 
-import { User, Clock, ChevronDown, Save, Image as ImageIcon, ZoomIn, ZoomOut, RotateCw, Printer, PlusCircle, Trash2, Upload, Send, X, Pencil, Check } from "lucide-react";
+import { Clock, ChevronDown, Image as ImageIcon, ZoomIn, Printer, PlusCircle, Trash2, Upload, Send, X, Pencil, Check, Copy, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,7 +60,7 @@ export default function TestDetailPage() {
         return allProfiles.find(p => p.id === id)?.full_name || 'Unknown User';
     };
 
-    const fetchTestData = async () => {
+    const fetchTestData = useCallback(async () => {
         if (!testId) return;
         setLoading(true);
         const testDataPromise = supabase.from('test_cases').select(`*, test_steps ( * )`).eq('id', testId).single();
@@ -72,10 +72,10 @@ export default function TestDetailPage() {
         
         setAllProfiles(profilesData || []);
         
-        const formattedSteps: TestStep[] = (testData.test_steps || []).map((step: any): TestStep => {
+        const formattedSteps: TestStep[] = (testData.test_steps || []).map((step: TestStep): TestStep => {
             return {
-                id: step.id, description: step.description, expectedResult: step.expected_result, status: step.status,
-                comments: step.comments, imageGallery: step.image_gallery, history: step.history,
+                id: step.id, description: step.description, expectedResult: step.expectedResult, status: step.status,
+                comments: step.comments, imageGallery: step.imageGallery, history: step.history,
                 assignee_id: step.assignee_id, updated_at: step.updated_at, updated_by: step.updated_by,
                 description_json: step.description_json, expected_result_json: step.expected_result_json
             };
@@ -84,8 +84,8 @@ export default function TestDetailPage() {
 
         const formattedTestCase: TestCase = {
             id: testData.id, title: testData.title, description: testData.description, responsible: testData.responsible,
-            status: testData.status, dateCompleted: testData.date_completed, steps: formattedSteps,
-            category: testData.category, failureReason: testData.failure_reason,
+            status: testData.status, dateCompleted: testData.dateCompleted, steps: formattedSteps,
+            category: testData.category, failureReason: testData.failureReason,
             updated_at: testData.updated_at, updated_by: testData.updated_by, created_by: testData.created_by,
             description_json: null
         };
@@ -93,9 +93,37 @@ export default function TestDetailPage() {
         setTestCase(formattedTestCase);
         setSteps(formattedTestCase.steps);
         setLoading(false);
-    };
+    }, [testId]);
 
-    useEffect(() => { if (testId) fetchTestData(); }, [testId]);
+    useEffect(() => { if (testId) fetchTestData(); }, [testId, fetchTestData]);
+
+    const addHistoryEntry = async (stepId: number, changeText: string) => {
+        if (!user || !profile) return;
+
+        const { data: step, error } = await supabase
+            .from('test_steps')
+            .select('history')
+            .eq('id', stepId)
+            .single();
+
+        if (error || !step) {
+            console.error("Failed to fetch step for history update:", error);
+            return;
+        }
+
+        const newHistoryEntry = {
+            timestamp: new Date().toISOString(),
+            change: changeText,
+            user: profile.full_name || user.email || 'Unknown',
+        };
+
+        const updatedHistory = [newHistoryEntry, ...(step.history || [])];
+
+        await supabase
+            .from('test_steps')
+            .update({ history: updatedHistory, updated_by: user.id })
+            .eq('id', stepId);
+    };
     
     const handleSaveHeaderField = async (field: 'title' | 'description' | 'responsible') => {
         if (!headerEditText.trim() && field === 'title') {
@@ -103,7 +131,7 @@ export default function TestDetailPage() {
             return;
         }
 
-        let updateData: { [key: string]: any } = { updated_by: user!.id };
+        const updateData: { [key: string]: string | null } = { updated_by: user!.id };
         
         if (field === 'description') {
             updateData['description'] = headerEditText;
@@ -132,8 +160,11 @@ export default function TestDetailPage() {
         const jsonField = `${dbField}_json`;
         
         const { error } = await supabase.from('test_steps').update({ [dbField]: editText, [jsonField]: editorStateJSON ? JSON.parse(editorStateJSON) : null, updated_by: user!.id }).eq('id', stepId);
-        if (error) { toast.error("Failed to update test step."); } 
-        else {
+        if (error) {
+            toast.error("Failed to update test step.");
+        } else {
+            const fieldName = field === 'description' ? 'Description' : 'Expected Result';
+            await addHistoryEntry(stepId, `${fieldName} was updated.`);
             toast.success("Test step updated successfully.");
             setEditingStep(null);
             await fetchTestData();
@@ -143,8 +174,11 @@ export default function TestDetailPage() {
     const handleAssigneeChange = async (stepId: number, newAssigneeId: string | null) => {
         if (!user) return;
         const { error } = await supabase.from('test_steps').update({ assignee_id: newAssigneeId, updated_by: user.id }).eq('id', stepId);
-        if (error) { toast.error("Error updating assignee."); } 
-        else {
+        if (error) {
+            toast.error("Error updating assignee.");
+        } else {
+            const assigneeName = newAssigneeId ? findProfileNameById(newAssigneeId) : 'nobody';
+            await addHistoryEntry(stepId, `Assignee changed to ${assigneeName}.`);
             toast.success("Assignee updated.");
             await fetchTestData();
         }
@@ -200,18 +234,21 @@ export default function TestDetailPage() {
     };
 
     const handleDeleteStep = async (stepId: number) => {
-        const { error } = await supabase.from('test_steps').delete().eq('id', stepId);
-        
+        if (!window.confirm("Are you sure you want to delete this step? This action cannot be undone.")) {
+            return;
+        }
+
+        const { error } = await supabase
+            .from('test_steps')
+            .delete()
+            .eq('id', stepId);
+
         if (error) {
             console.error("Failed to delete step:", error);
-            toast.error("Error Deleting Step", {
-                description: "There was a problem with your request.",
-            });
+            toast.error("Error deleting step.");
         } else {
-            toast.success("Step Deleted", {
-                description: "The test step has been successfully removed.",
-            });
-            await fetchTestData();
+            toast.success("Step deleted successfully.");
+            await fetchTestData(); // Refresh data to show the change
         }
     };
 
@@ -230,6 +267,7 @@ export default function TestDetailPage() {
         if (error) {
             toast.error("Failed to add comment.");
         } else {
+            await addHistoryEntry(stepId, `Comment added.`);
             toast.success("Comment added successfully.");
             await fetchTestData();
             setNewComment('');
@@ -251,6 +289,7 @@ export default function TestDetailPage() {
         if (dbError) {
             toast.error("Failed to save image reference.");
         } else {
+            await addHistoryEntry(stepId, `Image "${file.name}" uploaded.`);
             toast.success("Image uploaded successfully.");
             await fetchTestData();
         }
@@ -281,9 +320,79 @@ export default function TestDetailPage() {
             console.error("Error updating image gallery in DB:", dbError);
             alert("Failed to update database.");
         } else {
+            const imageName = imageUrl.split('/').pop() || 'unknown_image';
+            await addHistoryEntry(stepId, `Image "${imageName}" deleted.`);
+            toast.success("Image deleted successfully.");
             await fetchTestData();
         }
     };
+
+    const handleDuplicateTest = async () => {
+        if (!testCase || !user) return;
+
+        const newTitle = `[COPY] ${testCase.title}`;
+
+        try {
+            // Vytvorenie nového test case-u
+            const { data: newTestCaseData, error: newTestCaseError } = await supabase
+                .from('test_cases')
+                .insert({
+                    title: newTitle,
+                    description: testCase.description,
+                    responsible: testCase.responsible,
+                    created_by: user.id,
+                    status: 'Not Started',
+                    // Ostatné polia podľa potreby
+                })
+                .select()
+                .single();
+
+            if (newTestCaseError) throw newTestCaseError;
+
+            // Klonovanie krokov
+            const newSteps = steps.map(step => ({
+                test_case_id: newTestCaseData.id,
+                description: step.description,
+                expected_result: step.expectedResult,
+                status: 'Not Started' as TestStepStatus, // Reset statusu
+                assignee_id: null, // Reset assignee
+                // Klonujeme len relevantné polia, vynechávame históriu, komentáre, obrázky
+            }));
+
+            if (newSteps.length > 0) {
+                const { error: newStepsError } = await supabase.from('test_steps').insert(newSteps);
+                if (newStepsError) throw newStepsError;
+            }
+
+            toast.success("Test case duplicated successfully!");
+            router.push(`/tests/${newTestCaseData.id}`); // Presmerovanie na nový test
+
+        } catch (error) {
+            console.error("Failed to duplicate test case:", error);
+            toast.error("Error duplicating test case.");
+        }
+    };
+
+    const handleToggleFlag = async () => {
+        if (!testCase || !user) return;
+
+        const isCurrentlyImportant = testCase.category === 'important';
+        const newCategory = isCurrentlyImportant ? null : 'important';
+
+        const { error } = await supabase
+            .from('test_cases')
+            .update({ category: newCategory, updated_by: user.id })
+            .eq('id', testCase.id);
+
+        if (error) {
+            toast.error("Failed to update flag status.");
+            console.error(error);
+        } else {
+            toast.success(`Test case marked as ${newCategory ? 'important' : 'normal'}.`);
+            await fetchTestData();
+        }
+    };
+
 
     if (loading) return <div className="container p-8">Loading test details...</div>;
     if (!testCase) return <div className="container p-8">Test case not found.</div>;
@@ -292,7 +401,10 @@ export default function TestDetailPage() {
         <main className="container mx-auto p-4 md:p-8">
             <div className="mb-6 flex justify-between items-center print:hidden">
                 <Link href="/"><Button variant="outline">← Back to Dashboard</Button></Link>
-                <Button onClick={() => window.print()} variant="outline"><Printer className="mr-2 h-4 w-4" />Export / Print</Button>
+                <div className="flex gap-2">
+                    <Button onClick={handleDuplicateTest} variant="outline"><Copy className="mr-2 h-4 w-4" />Duplicate Test</Button>
+                    <Button onClick={() => window.print()} variant="outline"><Printer className="mr-2 h-4 w-4" />Export / Print</Button>
+                </div>
             </div>
             
             <Card className="mb-8">
@@ -305,7 +417,13 @@ export default function TestDetailPage() {
                         </div>
                     ) : (
                         <div className="group flex items-center justify-between">
-                            <CardTitle className="text-2xl">{testCase.title}</CardTitle>
+                             <div className="flex items-center gap-2">
+                                <CardTitle className="text-2xl">{testCase.title}</CardTitle>
+                                <Star
+                                    onClick={handleToggleFlag}
+                                    className={`h-5 w-5 cursor-pointer transition-colors ${testCase.category === 'important' ? 'text-yellow-500 fill-yellow-500' : 'text-gray-400 hover:text-gray-600'}`}
+                                />
+                            </div>
                             {(profile?.role === 'admin' || user?.id === testCase.created_by) && (
                                 <Button size="icon" variant="ghost" className="opacity-0 group-hover:opacity-100" onClick={() => { setEditingHeaderField('title'); setHeaderEditText(testCase.title); }}>
                                     <Pencil className="h-4 w-4" />
@@ -419,9 +537,22 @@ export default function TestDetailPage() {
                                     </TableCell>
                                     <TableCell className="text-center align-middle" onClick={(e) => e.stopPropagation()}>
                                         {(profile?.role === 'admin' || user?.id === testCase.created_by) && (
-                                            <AlertDialog>
-                                                <AlertDialogTrigger asChild><Button variant="ghost" size="icon"><Trash2 className="h-4 w-4 text-destructive" /></Button></AlertDialogTrigger>
-                                                <AlertDialogContent>{/* ... AlertDialog obsah ... */}</AlertDialogContent>
+                                             <AlertDialog>
+                                                <AlertDialogTrigger asChild>
+                                                    <Button variant="ghost" size="icon"><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                                                </AlertDialogTrigger>
+                                                <AlertDialogContent>
+                                                    <AlertDialogHeader>
+                                                        <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                                                        <AlertDialogDescription>
+                                                            This action cannot be undone. This will permanently delete test step #{index + 1}.
+                                                        </AlertDialogDescription>
+                                                    </AlertDialogHeader>
+                                                    <AlertDialogFooter>
+                                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                        <AlertDialogAction onClick={() => handleDeleteStep(step.id)}>Delete</AlertDialogAction>
+                                                    </AlertDialogFooter>
+                                                </AlertDialogContent>
                                             </AlertDialog>
                                         )}
                                     </TableCell>

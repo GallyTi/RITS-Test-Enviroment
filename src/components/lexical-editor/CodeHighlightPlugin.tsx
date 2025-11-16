@@ -1,6 +1,6 @@
 'use client';
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
-import { $getNodeByKey, TextNode } from "lexical";
+import { TextNode } from "lexical";
 import { useEffect } from "react";
 import prism from 'prismjs';
 import { $isCodeNode } from "@lexical/code";
