@@ -1,17 +1,17 @@
 'use client';
 
-import { TestCase, TestCaseStatus, TestStep, TestStepStatus, StepComment, UserProfile, StepHistory } from "@/types";
+import { TestCase, TestCaseStatus, TestStep, TestStepStatus, StepComment, UserProfile } from "@/types";
 import { notFound, useRouter, useParams } from "next/navigation";
-import { useState, useEffect, Fragment, useRef } from "react";
+import { useState, useEffect, Fragment, useRef, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { supabase } from "@/lib/supabaseClient";
 import { useAuth } from "@/context/AuthContext";
 import { v4 as uuidv4 } from 'uuid';
 import { formatDistanceToNow } from 'date-fns';
-import { $getRoot, EditorState, LexicalEditor } from 'lexical';
+import { $getRoot, EditorState } from 'lexical';
 
-import { User, Clock, ChevronDown, Save, Image as ImageIcon, ZoomIn, ZoomOut, RotateCw, Printer, PlusCircle, Trash2, Upload, Send, X, Pencil, Check } from "lucide-react";
+import { Clock, ChevronDown, Image as ImageIcon, ZoomIn, Printer, PlusCircle, Trash2, Upload, Send, X, Pencil, Check, Copy } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,7 +60,7 @@ export default function TestDetailPage() {
         return allProfiles.find(p => p.id === id)?.full_name || 'Unknown User';
     };
 
-    const fetchTestData = async () => {
+    const fetchTestData = useCallback(async () => {
         if (!testId) return;
         setLoading(true);
         const testDataPromise = supabase.from('test_cases').select(`*, test_steps ( * )`).eq('id', testId).single();
@@ -72,10 +72,10 @@ export default function TestDetailPage() {
         
         setAllProfiles(profilesData || []);
         
-        const formattedSteps: TestStep[] = (testData.test_steps || []).map((step: any): TestStep => {
+        const formattedSteps: TestStep[] = (testData.test_steps || []).map((step: TestStep): TestStep => {
             return {
-                id: step.id, description: step.description, expectedResult: step.expected_result, status: step.status,
-                comments: step.comments, imageGallery: step.image_gallery, history: step.history,
+                id: step.id, description: step.description, expectedResult: step.expectedResult, status: step.status,
+                comments: step.comments, imageGallery: step.imageGallery, history: step.history,
                 assignee_id: step.assignee_id, updated_at: step.updated_at, updated_by: step.updated_by,
                 description_json: step.description_json, expected_result_json: step.expected_result_json
             };
@@ -84,8 +84,8 @@ export default function TestDetailPage() {
 
         const formattedTestCase: TestCase = {
             id: testData.id, title: testData.title, description: testData.description, responsible: testData.responsible,
-            status: testData.status, dateCompleted: testData.date_completed, steps: formattedSteps,
-            category: testData.category, failureReason: testData.failure_reason,
+            status: testData.status, dateCompleted: testData.dateCompleted, steps: formattedSteps,
+            category: testData.category, failureReason: testData.failureReason,
             updated_at: testData.updated_at, updated_by: testData.updated_by, created_by: testData.created_by,
             description_json: null
         };
@@ -93,9 +93,9 @@ export default function TestDetailPage() {
         setTestCase(formattedTestCase);
         setSteps(formattedTestCase.steps);
         setLoading(false);
-    };
+    }, [testId]);
 
-    useEffect(() => { if (testId) fetchTestData(); }, [testId]);
+    useEffect(() => { if (testId) fetchTestData(); }, [testId, fetchTestData]);
     
     const handleSaveHeaderField = async (field: 'title' | 'description' | 'responsible') => {
         if (!headerEditText.trim() && field === 'title') {
@@ -103,7 +103,7 @@ export default function TestDetailPage() {
             return;
         }
 
-        let updateData: { [key: string]: any } = { updated_by: user!.id };
+        const updateData: { [key: string]: string | null } = { updated_by: user!.id };
         
         if (field === 'description') {
             updateData['description'] = headerEditText;
@@ -200,18 +200,21 @@ export default function TestDetailPage() {
     };
 
     const handleDeleteStep = async (stepId: number) => {
-        const { error } = await supabase.from('test_steps').delete().eq('id', stepId);
-        
+        if (!window.confirm("Are you sure you want to delete this step? This action cannot be undone.")) {
+            return;
+        }
+
+        const { error } = await supabase
+            .from('test_steps')
+            .delete()
+            .eq('id', stepId);
+
         if (error) {
             console.error("Failed to delete step:", error);
-            toast.error("Error Deleting Step", {
-                description: "There was a problem with your request.",
-            });
+            toast.error("Error deleting step.");
         } else {
-            toast.success("Step Deleted", {
-                description: "The test step has been successfully removed.",
-            });
-            await fetchTestData();
+            toast.success("Step deleted successfully.");
+            await fetchTestData(); // Refresh data to show the change
         }
     };
 
@@ -285,6 +288,53 @@ export default function TestDetailPage() {
         }
     };
 
+    const handleDuplicateTest = async () => {
+        if (!testCase || !user) return;
+
+        const newTitle = `[COPY] ${testCase.title}`;
+
+        try {
+            // Vytvorenie nového test case-u
+            const { data: newTestCaseData, error: newTestCaseError } = await supabase
+                .from('test_cases')
+                .insert({
+                    title: newTitle,
+                    description: testCase.description,
+                    responsible: testCase.responsible,
+                    created_by: user.id,
+                    status: 'Not Started',
+                    // Ostatné polia podľa potreby
+                })
+                .select()
+                .single();
+
+            if (newTestCaseError) throw newTestCaseError;
+
+            // Klonovanie krokov
+            const newSteps = steps.map(step => ({
+                test_case_id: newTestCaseData.id,
+                description: step.description,
+                expected_result: step.expectedResult,
+                status: 'Not Started' as TestStepStatus, // Reset statusu
+                assignee_id: null, // Reset assignee
+                // Klonujeme len relevantné polia, vynechávame históriu, komentáre, obrázky
+            }));
+
+            if (newSteps.length > 0) {
+                const { error: newStepsError } = await supabase.from('test_steps').insert(newSteps);
+                if (newStepsError) throw newStepsError;
+            }
+
+            toast.success("Test case duplicated successfully!");
+            router.push(`/tests/${newTestCaseData.id}`); // Presmerovanie na nový test
+
+        } catch (error) {
+            console.error("Failed to duplicate test case:", error);
+            toast.error("Error duplicating test case.");
+        }
+    };
+
+
     if (loading) return <div className="container p-8">Loading test details...</div>;
     if (!testCase) return <div className="container p-8">Test case not found.</div>;
 
@@ -292,7 +342,10 @@ export default function TestDetailPage() {
         <main className="container mx-auto p-4 md:p-8">
             <div className="mb-6 flex justify-between items-center print:hidden">
                 <Link href="/"><Button variant="outline">← Back to Dashboard</Button></Link>
-                <Button onClick={() => window.print()} variant="outline"><Printer className="mr-2 h-4 w-4" />Export / Print</Button>
+                <div className="flex gap-2">
+                    <Button onClick={handleDuplicateTest} variant="outline"><Copy className="mr-2 h-4 w-4" />Duplicate Test</Button>
+                    <Button onClick={() => window.print()} variant="outline"><Printer className="mr-2 h-4 w-4" />Export / Print</Button>
+                </div>
             </div>
             
             <Card className="mb-8">
@@ -419,9 +472,22 @@ export default function TestDetailPage() {
                                     </TableCell>
                                     <TableCell className="text-center align-middle" onClick={(e) => e.stopPropagation()}>
                                         {(profile?.role === 'admin' || user?.id === testCase.created_by) && (
-                                            <AlertDialog>
-                                                <AlertDialogTrigger asChild><Button variant="ghost" size="icon"><Trash2 className="h-4 w-4 text-destructive" /></Button></AlertDialogTrigger>
-                                                <AlertDialogContent>{/* ... AlertDialog obsah ... */}</AlertDialogContent>
+                                             <AlertDialog>
+                                                <AlertDialogTrigger asChild>
+                                                    <Button variant="ghost" size="icon"><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                                                </AlertDialogTrigger>
+                                                <AlertDialogContent>
+                                                    <AlertDialogHeader>
+                                                        <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                                                        <AlertDialogDescription>
+                                                            This action cannot be undone. This will permanently delete test step #{index + 1}.
+                                                        </AlertDialogDescription>
+                                                    </AlertDialogHeader>
+                                                    <AlertDialogFooter>
+                                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                        <AlertDialogAction onClick={() => handleDeleteStep(step.id)}>Delete</AlertDialogAction>
+                                                    </AlertDialogFooter>
+                                                </AlertDialogContent>
                                             </AlertDialog>
                                         )}
                                     </TableCell>

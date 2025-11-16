@@ -3,21 +3,20 @@ import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext
 import { useCallback, useEffect, useState } from 'react';
 import {
   $getSelection, $isRangeSelection, FORMAT_TEXT_COMMAND, FORMAT_ELEMENT_COMMAND,
-  SELECTION_CHANGE_COMMAND, CAN_UNDO_COMMAND, CAN_REDO_COMMAND,
   UNDO_COMMAND, REDO_COMMAND, $isRootOrShadowRoot,
   INDENT_CONTENT_COMMAND,
   KEY_DOWN_COMMAND,
   OUTDENT_CONTENT_COMMAND
 } from 'lexical';
 import { $isLinkNode, TOGGLE_LINK_COMMAND } from '@lexical/link';
-import { $isListItemNode, $isListNode, INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, ListNode, REMOVE_LIST_COMMAND} from '@lexical/list';
-import { $getNearestNodeOfType, $wrapNodeInElement } from '@lexical/utils';
+import { $isListNode, INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, ListNode, REMOVE_LIST_COMMAND} from '@lexical/list';
+import { $getNearestNodeOfType } from '@lexical/utils';
 import { $isHeadingNode, $isQuoteNode, $createHeadingNode, $createQuoteNode, HeadingTagType } from '@lexical/rich-text';
 import { $createCodeNode, $isCodeNode } from '@lexical/code';
-import { $createParagraphNode } from 'lexical';
+import { $createParagraphNode, LexicalNode } from 'lexical';
 import { $patchStyleText, $setBlocksType } from '@lexical/selection'; // SPRÁVNY IMPORT
 import {
-  Bold, Italic, Underline, List, ListOrdered, Undo, Redo, AlignLeft, AlignCenter, AlignRight, Quote,
+  Bold, Italic, Underline, Undo, Redo, AlignLeft, AlignCenter, AlignRight,
   Palette, Link2, Code
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -38,12 +37,10 @@ export default function ToolbarPlugin() {
     const [isBold, setIsBold] = useState(false);
     const [isItalic, setIsItalic] = useState(false);
     const [isUnderline, setIsUnderline] = useState(false);
-    const [canUndo, setCanUndo] = useState(false);
-    const [canRedo, setCanRedo] = useState(false);
+    const [canUndo] = useState(false);
+    const [canRedo] = useState(false);
     const [isLink, setIsLink] = useState(false);
-    const [isCode, setIsCode] = useState(false);
     const [blockType, setBlockType] = useState<keyof typeof blockTypeToBlockName>('paragraph');
-    const [fontColor, setFontColor] = useState('#000');
 
     const updateToolbar = useCallback(() => {
         const selection = $getSelection();
@@ -52,7 +49,6 @@ export default function ToolbarPlugin() {
             setIsBold(selection.hasFormat('bold'));
             setIsItalic(selection.hasFormat('italic'));
             setIsUnderline(selection.hasFormat('underline'));
-            setIsCode(selection.hasFormat('code')); // Sledujeme inline kód
             
             const node = selection.anchor.getNode();
             const parent = node.getParent();
@@ -280,8 +276,8 @@ export default function ToolbarPlugin() {
     );
 }
 
-function $findMatchingParent(startingNode: any, findFn: (node: any) => boolean) {
-    let curr = startingNode;
+function $findMatchingParent(startingNode: LexicalNode, findFn: (node: LexicalNode) => boolean): LexicalNode | null {
+    let curr: LexicalNode | null = startingNode;
     while (curr !== null) {
       if (findFn(curr)) return curr;
       curr = curr.getParent();
