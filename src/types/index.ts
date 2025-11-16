@@ -37,14 +37,15 @@ export interface TestStep {
   status: TestStepStatus;
   comments?: StepComment[];
   history?: StepHistory[];
+  notes?: string;
   
   assignee_id: string | null;
   updated_at: string | null;
   updated_by: string | null;
 
   // Polia pre Lexical editor
-  description_json: SerializedEditorState | null;
-  expected_result_json: SerializedEditorState | null;
+  description_json?: SerializedEditorState | null;
+  expected_result_json?: SerializedEditorState | null;
 }
 
 export interface TestCase {
@@ -63,5 +64,5 @@ export interface TestCase {
   created_by: string | null;
 
   // KĽÚČOVÉ CHÝBAJÚCE POLE
-  description_json: SerializedEditorState | null;
+  description_json?: SerializedEditorState | null;
 }
