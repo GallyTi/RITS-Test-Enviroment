@@ -4,8 +4,8 @@
 import { SerializedEditorState } from 'lexical';
 
 // Typové definície
-export type TestStepStatus = 'Passed' | 'Failed' | 'In Progress' | 'Not Started';
-export type TestCaseStatus = 'Passed' | 'Failed' | 'In Progress' | 'Not Started';
+export type TestStepStatus = 'Passed' | 'Failed' | 'In Progress' | 'Not Started' | 'Failed - Blocked' | 'Failed - Awaiting Retest';
+export type TestCaseStatus = 'Passed' | 'Failed' | 'In Progress' | 'Not Started' | 'Failed - Blocked' | 'Failed - Awaiting Retest';
 
 // Interfejsy
 export interface StepComment {
@@ -37,14 +37,15 @@ export interface TestStep {
   status: TestStepStatus;
   comments?: StepComment[];
   history?: StepHistory[];
+  notes?: string;
   
   assignee_id: string | null;
   updated_at: string | null;
   updated_by: string | null;
 
   // Polia pre Lexical editor
-  description_json: SerializedEditorState | null;
-  expected_result_json: SerializedEditorState | null;
+  description_json?: SerializedEditorState | null;
+  expected_result_json?: SerializedEditorState | null;
 }
 
 export interface TestCase {
@@ -57,11 +58,14 @@ export interface TestCase {
   steps: TestStep[];
   category: string | null;
   failureReason: string | null;
+  retest_required?: boolean | null;
+  failed_responsible?: string | null;
+  inprogress_responsible?: string | null;
 
   updated_at: string | null;
   updated_by: string | null;
   created_by: string | null;
 
   // KĽÚČOVÉ CHÝBAJÚCE POLE
-  description_json: SerializedEditorState | null;
+  description_json?: SerializedEditorState | null;
 }
