@@ -37,7 +37,7 @@ export default function NewTestPage() {
     // V reálnej aplikácii by sme mali profil s celým menom, zatiaľ použijeme email
     useEffect(() => {
         const fetchProfiles = async () => {
-            const { data, error } = await supabase.from('profiles').select('*');
+            const { data } = await supabase.from('profiles').select('*');
             if (data) {
                 setAllProfiles(data);
             }

@@ -1,0 +1,3 @@
+
+> new-test-eniroment@0.1.0 dev
+> cross-env NODE_TLS_REJECT_UNAUTHORIZED='0' next dev --turbopack
