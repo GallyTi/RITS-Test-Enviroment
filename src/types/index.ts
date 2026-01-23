@@ -29,6 +29,22 @@ export interface UserProfile {
   role: string | null;
 }
 
+export interface BugReport {
+  id: string;
+  description: string;
+  status: string;
+  created_at: string;
+  reporter_id: string | null;
+  image_url: string | null;
+}
+
+export interface Epic {
+  id: string;
+  title: string;
+  description: string | null;
+  status: string | null;
+}
+
 export interface TestStep {
   id: number;
   description: string; // Ponecháme pre full-text search a jednoduché zobrazenie
@@ -37,6 +53,7 @@ export interface TestStep {
   status: TestStepStatus;
   comments?: StepComment[];
   history?: StepHistory[];
+  notes?: string;
   
   assignee_id: string | null;
   updated_at: string | null;
@@ -64,4 +81,8 @@ export interface TestCase {
 
   // KĽÚČOVÉ CHÝBAJÚCE POLE
   description_json: SerializedEditorState | null;
+
+  // New features
+  relatedTests?: TestCase[];
+  epic_id?: string | null;
 }

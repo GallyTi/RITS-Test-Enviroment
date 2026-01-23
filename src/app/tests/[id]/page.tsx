@@ -11,12 +11,12 @@ import { v4 as uuidv4 } from 'uuid';
 import { formatDistanceToNow } from 'date-fns';
 import { $getRoot, EditorState, LexicalEditor } from 'lexical';
 
-import { User, Clock, ChevronDown, Save, Image as ImageIcon, ZoomIn, ZoomOut, RotateCw, Printer, PlusCircle, Trash2, Upload, Send, X, Pencil, Check } from "lucide-react";
+import { User, Clock, ChevronDown, Save, Image as ImageIcon, ZoomIn, ZoomOut, RotateCw, Printer, PlusCircle, Trash2, Upload, Send, X, Pencil, Check, Bug, Link as LinkIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -55,6 +55,11 @@ export default function TestDetailPage() {
     const [editText, setEditText] = useState('');
     const [editorStateJSON, setEditorStateJSON] = useState<string | undefined>(undefined);
 
+    // Bug Report State
+    const [isBugReportOpen, setIsBugReportOpen] = useState(false);
+    const [bugReportImage, setBugReportImage] = useState<string | null>(null);
+    const [bugDescription, setBugDescription] = useState('');
+
     const findProfileNameById = (id: string | null): string => {
         if (!id) return 'Unknown';
         return allProfiles.find(p => p.id === id)?.full_name || 'Unknown User';
@@ -72,6 +77,7 @@ export default function TestDetailPage() {
         
         setAllProfiles(profilesData || []);
         
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const formattedSteps: TestStep[] = (testData.test_steps || []).map((step: any): TestStep => {
             return {
                 id: step.id, description: step.description, expectedResult: step.expected_result, status: step.status,
@@ -87,7 +93,9 @@ export default function TestDetailPage() {
             status: testData.status, dateCompleted: testData.date_completed, steps: formattedSteps,
             category: testData.category, failureReason: testData.failure_reason,
             updated_at: testData.updated_at, updated_by: testData.updated_by, created_by: testData.created_by,
-            description_json: null
+            description_json: null,
+            // Mock related tests if not present in DB
+            relatedTests: testData.related_tests || []
         };
         
         setTestCase(formattedTestCase);
@@ -103,7 +111,8 @@ export default function TestDetailPage() {
             return;
         }
 
-        let updateData: { [key: string]: any } = { updated_by: user!.id };
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const updateData: { [key: string]: any } = { updated_by: user!.id };
         
         if (field === 'description') {
             updateData['description'] = headerEditText;
@@ -252,6 +261,8 @@ export default function TestDetailPage() {
             toast.error("Failed to save image reference.");
         } else {
             toast.success("Image uploaded successfully.");
+            // ALSO UPDATE TEST CASE TIMESTAMP (User Request)
+            await supabase.from('test_cases').update({ updated_at: new Date().toISOString(), updated_by: user!.id }).eq('id', testCase!.id);
             await fetchTestData();
         }
     };
@@ -283,6 +294,19 @@ export default function TestDetailPage() {
         } else {
             await fetchTestData();
         }
+    };
+
+    const handleReportBug = async () => {
+        if(!bugDescription) {
+            toast.error("Please enter a description.");
+            return;
+        }
+        // In a real implementation with working backend tables:
+        // await supabase.from('bug_reports').insert({ ... });
+        toast.success("Bug reported! (Simulation)", { description: "Bug report would be saved here." });
+        setIsBugReportOpen(false);
+        setBugDescription('');
+        setBugReportImage(null);
     };
 
     if (loading) return <div className="container p-8">Loading test details...</div>;
@@ -421,7 +445,16 @@ export default function TestDetailPage() {
                                         {(profile?.role === 'admin' || user?.id === testCase.created_by) && (
                                             <AlertDialog>
                                                 <AlertDialogTrigger asChild><Button variant="ghost" size="icon"><Trash2 className="h-4 w-4 text-destructive" /></Button></AlertDialogTrigger>
-                                                <AlertDialogContent>{/* ... AlertDialog obsah ... */}</AlertDialogContent>
+                                                <AlertDialogContent>
+                                                    <AlertDialogHeader>
+                                                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                                        <AlertDialogDescription>This will permanently delete this step.</AlertDialogDescription>
+                                                    </AlertDialogHeader>
+                                                    <AlertDialogFooter>
+                                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                        <AlertDialogAction onClick={() => handleDeleteStep(step.id)}>Delete</AlertDialogAction>
+                                                    </AlertDialogFooter>
+                                                </AlertDialogContent>
                                             </AlertDialog>
                                         )}
                                     </TableCell>
@@ -472,7 +505,31 @@ export default function TestDetailPage() {
                                                         <div>
                                                             <Label>Attached Images</Label>
                                                             <div className="mt-2 border rounded-md p-2 h-32 overflow-y-auto flex flex-wrap gap-2 bg-background">
-                                                                {step.imageGallery && step.imageGallery.length > 0 ? step.imageGallery.map(img => (<div key={img.id} className="relative group"><Dialog><DialogTrigger asChild><div className="relative h-24 w-24 rounded-md overflow-hidden cursor-pointer"><Image src={img.url} alt={img.caption || ''} fill style={{ objectFit: 'cover' }} /><div className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><ZoomIn className="text-white h-6 w-6" /></div></div></DialogTrigger><DialogContent className="w-[90vw] max-w-[90vw] h-[90vh] flex flex-col p-4"><DialogHeader className="flex-shrink-0"><DialogTitle>{img.caption || `Image from Step ${step.id}`}</DialogTitle></DialogHeader><div className="relative flex-grow w-full h-full border rounded-md bg-muted/20"><TransformWrapper><TransformComponent wrapperClass="!w-full !h-full" contentClass="!w-full !h-full flex items-center justify-center"><div className="relative w-full h-full"><Image src={img.url} alt={img.caption || ''} fill style={{ objectFit: 'contain' }} /></div></TransformComponent></TransformWrapper></div></DialogContent></Dialog>{(profile?.role === 'admin' || user?.id === testCase.created_by) && (<Button variant="destructive" size="icon" className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => handleImageDelete(step.id, img.id, img.url)}><X className="h-4 w-4" /></Button>)}</div>)) : <p className="text-muted-foreground text-center w-full self-center">No images attached.</p>}
+                                                                {step.imageGallery && step.imageGallery.length > 0 ? step.imageGallery.map(img => (
+                                                                    <div key={img.id} className="relative group">
+                                                                        <Dialog>
+                                                                            <DialogTrigger asChild>
+                                                                                <div className="relative h-24 w-24 rounded-md overflow-hidden cursor-pointer">
+                                                                                    <Image src={img.url} alt={img.caption || ''} fill style={{ objectFit: 'cover' }} />
+                                                                                    <div className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"><ZoomIn className="text-white h-6 w-6" /></div>
+                                                                                </div>
+                                                                            </DialogTrigger>
+                                                                            <DialogContent className="w-[90vw] max-w-[90vw] h-[90vh] flex flex-col p-4">
+                                                                                <DialogHeader className="flex-shrink-0"><DialogTitle>{img.caption || `Image from Step ${step.id}`}</DialogTitle></DialogHeader>
+                                                                                <div className="relative flex-grow w-full h-full border rounded-md bg-muted/20">
+                                                                                    <TransformWrapper>
+                                                                                        <TransformComponent wrapperClass="!w-full !h-full" contentClass="!w-full !h-full flex items-center justify-center">
+                                                                                            <div className="relative w-full h-full"><Image src={img.url} alt={img.caption || ''} fill style={{ objectFit: 'contain' }} /></div>
+                                                                                        </TransformComponent>
+                                                                                    </TransformWrapper>
+                                                                                </div>
+                                                                            </DialogContent>
+                                                                        </Dialog>
+                                                                        {/* BUG REPORT BUTTON */}
+                                                                        <Button variant="secondary" size="icon" className="absolute -top-2 left-0 h-6 w-6 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10" onClick={() => { setBugReportImage(img.url); setIsBugReportOpen(true); }} title="Report Bug"><Bug className="h-3 w-3" /></Button>
+                                                                        {(profile?.role === 'admin' || user?.id === testCase.created_by) && (<Button variant="destructive" size="icon" className="absolute -top-2 -right-2 h-6 w-6 rounded-full opacity-0 group-hover:opacity-100 transition-opacity z-10" onClick={() => handleImageDelete(step.id, img.id, img.url)}><X className="h-4 w-4" /></Button>)}
+                                                                    </div>
+                                                                )) : <p className="text-muted-foreground text-center w-full self-center">No images attached.</p>}
                                                             </div>
                                                             {(profile?.role === 'admin' || user?.id === testCase.created_by) && (<><input type="file" ref={fileInputRef} onChange={e => handleImageUpload(e, step.id)} className="hidden" accept="image/png, image/jpeg, image/gif" /><Button onClick={() => fileInputRef.current?.click()} size="sm" variant="outline" className="mt-2"><Upload className="mr-2 h-4 w-4" /> Upload Image</Button></>)}
                                                         </div>
@@ -526,6 +583,28 @@ export default function TestDetailPage() {
             </Table>
             </div>
             
+            {/* CROSS CONNECTIONS SECTION */}
+            <div className="mt-8 mb-4">
+                <h2 className="text-2xl font-bold tracking-tight mb-4">Related Tests (Cross Connections)</h2>
+                <Card>
+                    <CardContent className="p-4">
+                         {testCase.relatedTests && testCase.relatedTests.length > 0 ? (
+                            <ul className="space-y-2 mb-4">
+                                {testCase.relatedTests.map(rt => (
+                                    <li key={rt.id} className="flex items-center justify-between p-2 border rounded-md bg-muted/20">
+                                        <Link href={`/tests/${rt.id}`} className="font-semibold hover:underline">{rt.title}</Link>
+                                        <Badge>{rt.status}</Badge>
+                                    </li>
+                                ))}
+                            </ul>
+                         ) : (
+                            <p className="text-muted-foreground text-sm mb-4">No related tests linked.</p>
+                         )}
+                         <Button variant="outline"><LinkIcon className="mr-2 h-4 w-4" /> Link Test (Stub)</Button>
+                    </CardContent>
+                 </Card>
+            </div>
+
             <div className="mt-6 flex justify-end">
                 <Dialog open={isAddStepDialogOpen} onOpenChange={setIsAddStepDialogOpen}>
                     <DialogTrigger asChild>
@@ -552,6 +631,30 @@ export default function TestDetailPage() {
                     </DialogContent>
                 </Dialog>
             </div>
+
+            {/* BUG REPORT DIALOG */}
+            <Dialog open={isBugReportOpen} onOpenChange={setIsBugReportOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Report a Bug</DialogTitle>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        {bugReportImage && (
+                            <div className="relative h-40 w-full rounded-md overflow-hidden border">
+                                <Image src={bugReportImage} alt="Bug screenshot" fill style={{ objectFit: 'contain' }} />
+                            </div>
+                        )}
+                        <div className="grid gap-2">
+                            <Label htmlFor="bug-desc">Description</Label>
+                            <Textarea id="bug-desc" placeholder="Describe the bug..." value={bugDescription} onChange={(e) => setBugDescription(e.target.value)} />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setIsBugReportOpen(false)}>Cancel</Button>
+                        <Button onClick={handleReportBug}>Report Bug</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </main>
     );
 }
