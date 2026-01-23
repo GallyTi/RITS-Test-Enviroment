@@ -1,17 +1,23 @@
+// prisma/schema.prisma
+
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  // url removed as per Prisma 7 requirement
 }
 
 model Profile {
   id         String   @id @default(uuid())
+  email      String   @unique
+  password   String?  // Hashované heslo
   full_name  String?
   avatar_url String?
-  role       String?
+  role       String?  @default("user") // "admin", "user", etc.
+
+  created_at DateTime @default(now())
   updated_at DateTime @default(now()) @updatedAt
 
   test_cases_created     TestCase[]  @relation("CreatedBy")
@@ -19,6 +25,7 @@ model Profile {
   test_steps_updated     TestStep[]  @relation("StepUpdatedBy")
   test_steps_assigned    TestStep[]  @relation("StepAssignedTo")
   bug_reports            BugReport[]
+  bug_reports_reported   BugReport[] @relation("BugReportedBy")
   time_logs              TimeLog[]
 
   @@map("profiles")
@@ -45,7 +52,6 @@ model TestCase {
 
   steps            TestStep[]
 
-  // New features
   epic_id          String?
   epic             Epic?    @relation(fields: [epic_id], references: [id])
 
@@ -86,8 +92,6 @@ model TestStep {
   @@map("test_steps")
 }
 
-// New Models
-
 model Epic {
   id          String     @id @default(uuid())
   title       String
@@ -106,7 +110,7 @@ model TestCaseRelation {
   target_test_id String
   target_test    TestCase @relation("TargetTest", fields: [target_test_id], references: [id])
 
-  relation_type  String   @default("related") // e.g. "blocks", "depends_on", "related"
+  relation_type  String   @default("related")
 
   @@unique([source_test_id, target_test_id])
   @@map("test_case_relations")
@@ -125,7 +129,11 @@ model BugReport {
   test_step    TestStep? @relation(fields: [test_step_id], references: [id])
 
   reporter_id  String?
-  reporter     Profile?  @relation(fields: [reporter_id], references: [id])
+  reporter     Profile?  @relation("BugReportedBy", fields: [reporter_id], references: [id])
+
+  // Back-relation needed for Profile.bug_reports
+  profile_id   String?
+  profile      Profile?  @relation(fields: [profile_id], references: [id])
 
   image_url    String?
 

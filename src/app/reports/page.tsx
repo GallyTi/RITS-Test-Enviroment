@@ -1,6 +1,7 @@
 'use client';
 
-import { supabase } from "@/lib/supabaseClient";
+// import { supabase } from "@/lib/supabaseClient";
+import { getRecentActivity } from "@/actions/report-actions";
 import { useEffect, useState } from "react";
 import { TestCase, UserProfile } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,37 +13,25 @@ import { Button } from "@/components/ui/button";
 
 export default function ReportsPage() {
     const [latestChanges, setLatestChanges] = useState<TestCase[]>([]);
-    const [profiles, setProfiles] = useState<UserProfile[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
-            const { data: testData, error: testError } = await supabase
-                .from('test_cases')
-                .select('*')
-                .order('updated_at', { ascending: false })
-                .limit(50);
-
-            const { data: profileData, error: profileError } = await supabase
-                .from('profiles')
-                .select('*');
-
-            if (testError) console.error("Error fetching tests:", testError);
-            if (profileError) console.error("Error fetching profiles:", profileError);
-
-            if (testData) setLatestChanges(testData);
-            if (profileData) setProfiles(profileData);
+            const data = await getRecentActivity();
+            if (data) setLatestChanges(data as any);
             setLoading(false);
         };
 
         fetchData();
     }, []);
 
-    const findProfileName = (id: string | null) => {
-        if (!id) return 'Unknown';
-        return profiles.find(p => p.id === id)?.full_name || id;
-    };
+    // const findProfileName = (id: string | null) => {
+    //     if (!id) return 'Unknown';
+    //     // If profile was fetched in include: { updater: true }, we can access it directly if we mapped the type correctly
+    //     // For now, simple fallback
+    //     return id;
+    // };
 
     return (
         <main className="container mx-auto p-4 md:p-8">
@@ -70,7 +59,7 @@ export default function ReportsPage() {
                                 {loading ? (
                                     <TableRow><TableCell colSpan={4} className="text-center h-24">Loading...</TableCell></TableRow>
                                 ) : latestChanges.length > 0 ? (
-                                    latestChanges.map((test) => (
+                                    latestChanges.map((test: any) => (
                                         <TableRow key={test.id}>
                                             <TableCell className="font-medium">
                                                 <Link href={`/tests/${test.id}`} className="hover:underline">
@@ -82,7 +71,7 @@ export default function ReportsPage() {
                                                     {test.status}
                                                 </Badge>
                                             </TableCell>
-                                            <TableCell>{findProfileName(test.updated_by)}</TableCell>
+                                            <TableCell>{test.updater?.full_name || test.updated_by}</TableCell>
                                             <TableCell className="text-muted-foreground text-sm">
                                                 {test.updated_at ? formatDistanceToNow(new Date(test.updated_at), { addSuffix: true }) : '-'}
                                             </TableCell>

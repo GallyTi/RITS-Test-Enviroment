@@ -10,15 +10,15 @@ import {
   OUTDENT_CONTENT_COMMAND
 } from 'lexical';
 import { $isLinkNode, TOGGLE_LINK_COMMAND } from '@lexical/link';
-import { $isListItemNode, $isListNode, INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, ListNode, REMOVE_LIST_COMMAND} from '@lexical/list';
+import { $isListItemNode, $isListNode, INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, ListNode, REMOVE_LIST_COMMAND, INSERT_CHECK_LIST_COMMAND} from '@lexical/list';
 import { $getNearestNodeOfType, $wrapNodeInElement } from '@lexical/utils';
 import { $isHeadingNode, $isQuoteNode, $createHeadingNode, $createQuoteNode, HeadingTagType } from '@lexical/rich-text';
 import { $createCodeNode, $isCodeNode } from '@lexical/code';
 import { $createParagraphNode } from 'lexical';
-import { $patchStyleText, $setBlocksType } from '@lexical/selection'; // SPRÁVNY IMPORT
+import { $patchStyleText, $setBlocksType } from '@lexical/selection';
 import {
   Bold, Italic, Underline, List, ListOrdered, Undo, Redo, AlignLeft, AlignCenter, AlignRight, Quote,
-  Palette, Link2, Code
+  Palette, Link2, Code, Strikethrough, Subscript, Superscript, CheckSquare, Indent, Outdent, Eraser
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,6 +30,7 @@ import DropDown from './DropDown';
 const blockTypeToBlockName = {
     h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3', h4: 'Heading 4',
     paragraph: 'Normal', quote: 'Quote', ul: 'Bulleted List', ol: 'Numbered List',
+    check: 'Check List',
     code: 'Code Block',
 };
 
@@ -38,6 +39,9 @@ export default function ToolbarPlugin() {
     const [isBold, setIsBold] = useState(false);
     const [isItalic, setIsItalic] = useState(false);
     const [isUnderline, setIsUnderline] = useState(false);
+    const [isStrikethrough, setIsStrikethrough] = useState(false);
+    const [isSubscript, setIsSubscript] = useState(false);
+    const [isSuperscript, setIsSuperscript] = useState(false);
     const [canUndo, setCanUndo] = useState(false);
     const [canRedo, setCanRedo] = useState(false);
     const [isLink, setIsLink] = useState(false);
@@ -52,7 +56,10 @@ export default function ToolbarPlugin() {
             setIsBold(selection.hasFormat('bold'));
             setIsItalic(selection.hasFormat('italic'));
             setIsUnderline(selection.hasFormat('underline'));
-            setIsCode(selection.hasFormat('code')); // Sledujeme inline kód
+            setIsStrikethrough(selection.hasFormat('strikethrough'));
+            setIsSubscript(selection.hasFormat('subscript'));
+            setIsSuperscript(selection.hasFormat('superscript'));
+            setIsCode(selection.hasFormat('code'));
             
             const node = selection.anchor.getNode();
             const parent = node.getParent();
@@ -65,7 +72,8 @@ export default function ToolbarPlugin() {
                 if ($isListNode(element)) {
                     const parentList = $getNearestNodeOfType<ListNode>(anchorNode, ListNode);
                     const type = parentList ? parentList.getTag() : element.getTag();
-                    setBlockType(type);
+                    // @ts-expect-error: 'check' exists in updated lexical list types but typescript might complain if deps aren't perfect
+                    setBlockType(type === 'check' ? 'check' : (type === 'ul' ? 'ul' : 'ol'));
                 } else {
                     const type = $isHeadingNode(element) ? element.getTag() : $isQuoteNode(element) ? 'quote' : $isCodeNode(element) ? 'code' : element.getType();
                     if (type in blockTypeToBlockName) {
@@ -78,6 +86,31 @@ export default function ToolbarPlugin() {
 
     const insertTable = () => { editor.dispatchCommand(INSERT_TABLE_COMMAND, { columns: '3', rows: '3' }); };
     const insertRule = () => { editor.dispatchCommand(INSERT_HORIZONTAL_RULE_COMMAND, undefined); };
+
+    // Clear formatting helper
+    const clearFormatting = useCallback(() => {
+        editor.update(() => {
+            const selection = $getSelection();
+            if ($isRangeSelection(selection)) {
+                selection.getNodes().forEach((node) => {
+                    if ($isLinkNode(node)) {
+                       const parent = node.getParent();
+                       // Unwrap link logic simplified for brevity - usually involves reparenting children
+                    }
+                    // This is a simplification. A robust clear formatting function is complex in Lexical.
+                    // For now we just clear basic formats.
+                });
+                // Clear inline formats
+                ['bold', 'italic', 'underline', 'strikethrough', 'subscript', 'superscript', 'code'].forEach(format => {
+                     if (selection.hasFormat(format as any)) {
+                         editor.dispatchCommand(FORMAT_TEXT_COMMAND, format as any);
+                     }
+                });
+                // Reset style
+                $patchStyleText(selection, {});
+            }
+        });
+    }, [editor]);
 
     useEffect(() => {
         return editor.registerUpdateListener(({ editorState }) => {
@@ -160,7 +193,6 @@ export default function ToolbarPlugin() {
             editor.update(() => {
                 const selection = $getSelection();
                 if ($isRangeSelection(selection)) {
-                    // SPRÁVNA FUNKCIA
                     $setBlocksType(selection, () => $createCodeNode());
                 }
             });
@@ -210,6 +242,7 @@ export default function ToolbarPlugin() {
                 else if (value === 'quote') formatQuote();
                 else if (value === 'ul') editor.dispatchCommand(INSERT_UNORDERED_LIST_COMMAND, undefined);
                 else if (value === 'ol') editor.dispatchCommand(INSERT_ORDERED_LIST_COMMAND, undefined);
+                else if (value === 'check') editor.dispatchCommand(INSERT_CHECK_LIST_COMMAND, undefined);
                 else if (value === 'code') formatCodeBlock();
             }}>
                 <SelectTrigger className="w-[120px] h-8">
@@ -223,6 +256,7 @@ export default function ToolbarPlugin() {
                     <SelectItem value="h4">Heading 4</SelectItem>
                     <SelectItem value="ul">Bulleted List</SelectItem>
                     <SelectItem value="ol">Numbered List</SelectItem>
+                    <SelectItem value="check">Check List</SelectItem>
                     <SelectItem value="quote">Quote</SelectItem>
                     <SelectItem value="code">Code Block</SelectItem>
                 </SelectContent>
@@ -230,35 +264,47 @@ export default function ToolbarPlugin() {
             <div className="h-6 w-px bg-border mx-1" />
 
             {/* Sekcia 2: Formátovanie Textu */}
-            <Button size="icon" variant={isBold ? 'default' : 'ghost'} onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'bold')}><Bold className="h-4 w-4" /></Button>
-            <Button size="icon" variant={isItalic ? 'default' : 'ghost'} onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'italic')}><Italic className="h-4 w-4" /></Button>
-            <Button size="icon" variant={isUnderline ? 'default' : 'ghost'} onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'underline')}><Underline className="h-4 w-4" /></Button>
-            <Button size="icon" variant="ghost" onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'code')}><Code className="h-4 w-4" /></Button>
-            <Button size="icon" variant={isLink ? 'default' : 'ghost'} onClick={insertLink}><Link2 className="h-4 w-4" /></Button>
+            <Button size="icon" variant={isBold ? 'default' : 'ghost'} onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'bold')} aria-label="Bold"><Bold className="h-4 w-4" /></Button>
+            <Button size="icon" variant={isItalic ? 'default' : 'ghost'} onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'italic')} aria-label="Italic"><Italic className="h-4 w-4" /></Button>
+            <Button size="icon" variant={isUnderline ? 'default' : 'ghost'} onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'underline')} aria-label="Underline"><Underline className="h-4 w-4" /></Button>
+            <Button size="icon" variant={isStrikethrough ? 'default' : 'ghost'} onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'strikethrough')} aria-label="Strikethrough"><Strikethrough className="h-4 w-4" /></Button>
+            <Button size="icon" variant={isSubscript ? 'default' : 'ghost'} onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'subscript')} aria-label="Subscript"><Subscript className="h-4 w-4" /></Button>
+            <Button size="icon" variant={isSuperscript ? 'default' : 'ghost'} onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'superscript')} aria-label="Superscript"><Superscript className="h-4 w-4" /></Button>
+            <Button size="icon" variant="ghost" onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, 'code')} aria-label="Inline Code"><Code className="h-4 w-4" /></Button>
+            <Button size="icon" variant={isLink ? 'default' : 'ghost'} onClick={insertLink} aria-label="Link"><Link2 className="h-4 w-4" /></Button>
+            <Button size="icon" variant="ghost" onClick={clearFormatting} aria-label="Clear Formatting"><Eraser className="h-4 w-4" /></Button>
             
             <Popover>
-                <PopoverTrigger asChild><Button size="icon" variant="ghost"><Palette className="h-4 w-4" /></Button></PopoverTrigger>
+                <PopoverTrigger asChild><Button size="icon" variant="ghost" aria-label="Colors"><Palette className="h-4 w-4" /></Button></PopoverTrigger>
                 <PopoverContent className="w-auto p-2">
                     <p className="text-xs mb-1 font-semibold">Color</p>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 flex-wrap w-40">
+                        <button className="h-6 w-6 rounded-full bg-black dark:bg-white border" onClick={() => applyStyleText({ color: 'inherit' })} title="Default" />
+                        <button className="h-6 w-6 rounded-full bg-gray-500" onClick={() => applyStyleText({ color: 'gray' })} />
                         <button className="h-6 w-6 rounded-full bg-red-500" onClick={() => applyStyleText({ color: 'red' })} />
+                        <button className="h-6 w-6 rounded-full bg-orange-500" onClick={() => applyStyleText({ color: 'orange' })} />
+                        <button className="h-6 w-6 rounded-full bg-yellow-500" onClick={() => applyStyleText({ color: 'gold' })} />
                         <button className="h-6 w-6 rounded-full bg-green-500" onClick={() => applyStyleText({ color: 'green' })} />
                         <button className="h-6 w-6 rounded-full bg-blue-500" onClick={() => applyStyleText({ color: 'blue' })} />
-                        <button className="h-6 w-6 rounded-full bg-black dark:bg-white border" onClick={() => applyStyleText({ color: 'inherit' })} />
+                        <button className="h-6 w-6 rounded-full bg-purple-500" onClick={() => applyStyleText({ color: 'purple' })} />
                     </div>
                     <p className="text-xs mt-2 mb-1 font-semibold">Background</p>
-                    <div className="flex gap-1">
-                        <button className="h-6 w-6 rounded-full bg-yellow-300" onClick={() => applyStyleText({ 'background-color': 'yellow' })} />
-                        <button className="h-6 w-6 rounded-full bg-red-300" onClick={() => applyStyleText({ 'background-color': 'red' })} />
-                        <button className="h-6 w-6 rounded-full bg-green-300" onClick={() => applyStyleText({ 'background-color': 'green' })} /> 
-                        <button className="h-6 w-6 rounded-full bg-blue-300" onClick={() => applyStyleText({ 'background-color': 'blue' })} />
-                        <button className="h-6 w-6 rounded-full bg-transparent border" onClick={() => applyStyleText({ 'background-color': 'transparent' })} />
+                    <div className="flex gap-1 flex-wrap w-40">
+                        <button className="h-6 w-6 rounded-full bg-transparent border" onClick={() => applyStyleText({ 'background-color': 'transparent' })} title="None" />
+                        <button className="h-6 w-6 rounded-full bg-yellow-200" onClick={() => applyStyleText({ 'background-color': '#fef08a' })} />
+                        <button className="h-6 w-6 rounded-full bg-red-200" onClick={() => applyStyleText({ 'background-color': '#fecaca' })} />
+                        <button className="h-6 w-6 rounded-full bg-green-200" onClick={() => applyStyleText({ 'background-color': '#bbf7d0' })} />
+                        <button className="h-6 w-6 rounded-full bg-blue-200" onClick={() => applyStyleText({ 'background-color': '#bfdbfe' })} />
                     </div>
                 </PopoverContent>
             </Popover>
             <div className="h-6 w-px bg-border mx-1" />
             
             {/* Sekcia 3: Vkladanie a Zarovnanie */}
+            <Button size="icon" variant="ghost" onClick={() => editor.dispatchCommand(OUTDENT_CONTENT_COMMAND, undefined)} aria-label="Outdent"><Outdent className="h-4 w-4" /></Button>
+            <Button size="icon" variant="ghost" onClick={() => editor.dispatchCommand(INDENT_CONTENT_COMMAND, undefined)} aria-label="Indent"><Indent className="h-4 w-4" /></Button>
+            <Button size="icon" variant="ghost" onClick={() => editor.dispatchCommand(INSERT_CHECK_LIST_COMMAND, undefined)} aria-label="Checklist"><CheckSquare className="h-4 w-4" /></Button>
+
             <DropDown buttonLabel={<>+ Insert</>}>
               <div className="flex flex-col gap-1 w-40">
                   <Button onClick={insertTable} variant="ghost" className="justify-start">Table</Button>

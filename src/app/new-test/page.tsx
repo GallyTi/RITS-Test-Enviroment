@@ -1,144 +1,75 @@
-// src/app/new-test/page.tsx
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabaseClient';
-import { useAuth } from '@/context/AuthContext'; // Potrebujeme vedieť, kto je prihlásený
-
+import { createTestCase } from '@/actions/test-actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft } from 'lucide-react';
-import Link from 'next/link';
-
-import { UserCombobox } from '@/components/UserCombobox';
-import { UserProfile } from '@/types';
-
-
-const TEST_CATEGORIES = ["DSC", "FIN", "IMM", "MDM", "OCI", "REP", "SOP", "WET"];
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { toast } from 'sonner';
 
 export default function NewTestPage() {
-    const { user, profile } = useAuth(); // Získame aktuálneho používateľa
     const router = useRouter();
-    const [title, setTitle] = useState('');
-    const [description, setDescription] = useState('');
-    const [responsible, setResponsible] = useState('');
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const [category, setCategory] = useState('');
+    const [pending, setPending] = useState(false);
 
-    const [allProfiles, setAllProfiles] = useState<UserProfile[]>([]);
-
-    // Predvyplníme pole "Responsible" menom prihláseného používateľa
-    // V reálnej aplikácii by sme mali profil s celým menom, zatiaľ použijeme email
-    useEffect(() => {
-        const fetchProfiles = async () => {
-            const { data, error } = await supabase.from('profiles').select('*');
-            if (data) {
-                setAllProfiles(data);
-            }
-        };
-        fetchProfiles();
-    }, []);
-
-    useEffect(() => {
-        if (profile) {
-            setResponsible(profile.full_name || '');
+    const handleSubmit = async (formData: FormData) => {
+        setPending(true);
+        const res = await createTestCase(formData);
+        if (res?.error) {
+            toast.error(res.error);
+            setPending(false);
         }
-    }, [profile]);
-
-    const handleCreateTest = async (e: React.FormEvent) => {
-        e.preventDefault();
-        setIsSubmitting(true);
-        setError(null);
-
-        if (!user) { // Bezpečnostná kontrola
-            setError("You must be logged in to create a test.");
-            return;
-        }
-
-        if (!title || !responsible) {
-            setError("Title and Responsible fields are required.");
-            setIsSubmitting(false);
-            return;
-        }
-
-        const { data, error } = await supabase
-            .from('test_cases')
-            .insert({
-                title,
-                description,
-                responsible,
-                category: category || null, // Pridáme null ako fallback
-                created_by: user.id,
-            })
-            .select() // Dôležité: chceme naspäť dáta, ktoré sme vložili
-            .single(); // Očakávame presne jeden nový záznam
-
-        if (error) {
-            setError(error.message);
-            setIsSubmitting(false);
-        } else if (data) {
-            // Po úspešnom vytvorení presmerujeme na detail nového testu
-            router.push(`/tests/${data.id}`);
-        }
+        // Redirect handled by action
     };
 
     return (
-        <div className="container mx-auto p-4 md:p-8 max-w-2xl">
-            <div className="mb-6">
-                <Link href="/"><Button variant="outline"><ArrowLeft className="mr-2 h-4 w-4" />Back to Dashboard</Button></Link>
-            </div>
-            
+        <main className="container mx-auto p-8 max-w-2xl">
             <Card>
                 <CardHeader>
-                    <CardTitle>Create a New Test Case</CardTitle>
-                    <CardDescription>Fill in the details below to create a new test scenario.</CardDescription>
+                    <CardTitle className="text-2xl">Create New Test Case</CardTitle>
                 </CardHeader>
                 <CardContent>
-                    <form onSubmit={handleCreateTest} className="space-y-6">
+                    <form action={handleSubmit} className="space-y-6">
                         <div className="space-y-2">
-                            <Label htmlFor="title">Test Case Title</Label>
-                            <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+                            <Label htmlFor="title">Title</Label>
+                            <Input id="title" name="title" placeholder="e.g., ITC_999_Payment_Process" required />
                         </div>
+
                         <div className="space-y-2">
                             <Label htmlFor="category">Category</Label>
-                            <Select onValueChange={setCategory} required>
-                                <SelectTrigger id="category">
-                                    <SelectValue placeholder="Select a category" />
+                            <Select name="category" defaultValue="General">
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Select category" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {TEST_CATEGORIES.map(cat => (
-                                        <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                                    ))}
+                                    <SelectItem value="General">General</SelectItem>
+                                    <SelectItem value="Logistics">Logistics</SelectItem>
+                                    <SelectItem value="Finance">Finance</SelectItem>
+                                    <SelectItem value="Smoke Test">Smoke Test</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
+
                         <div className="space-y-2">
-                            <Label htmlFor="responsible">Responsible</Label>
-                            <UserCombobox 
-                                profiles={allProfiles}
-                                value={responsible}
-                                onValueChange={setResponsible}
-                            />
+                            <Label htmlFor="responsible">Responsible Person</Label>
+                            <Input id="responsible" name="responsible" placeholder="John Doe" required />
                         </div>
+
                         <div className="space-y-2">
                             <Label htmlFor="description">Description</Label>
-                            <Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} />
+                            <Textarea id="description" name="description" placeholder="Brief description of the test scenario..." rows={4} />
                         </div>
-                                                
-                        {error && <p className="text-sm text-destructive">{error}</p>}
-                        
-                        <Button type="submit" disabled={isSubmitting} className="w-full">
-                            {isSubmitting ? 'Creating...' : 'Create Test Case'}
-                        </Button>
+
+                        <div className="flex justify-end space-x-4">
+                            <Button variant="outline" type="button" onClick={() => router.back()}>Cancel</Button>
+                            <Button type="submit" disabled={pending}>{pending ? 'Creating...' : 'Create Test Case'}</Button>
+                        </div>
                     </form>
                 </CardContent>
             </Card>
-        </div>
+        </main>
     );
 }
