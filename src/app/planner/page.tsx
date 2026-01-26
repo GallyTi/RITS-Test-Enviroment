@@ -1,30 +1,82 @@
 'use client';
 
 import { useState, useEffect } from "react";
-// import { supabase } from "@/lib/supabaseClient";
-import { getTestCases } from "@/actions/test-actions";
+import { getTestCases, updateTestCase } from "@/actions/test-actions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TestCase } from "@/types";
-import { format, parseISO, isSameDay, addDays } from "date-fns";
-import { Loader2 } from "lucide-react";
+import { format, parseISO } from "date-fns";
+import { Loader2, CalendarIcon } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar"; // Assuming shadcn Calendar exists or use input type=date
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+
+// If shadcn calendar is not installed, fallback to native input
+function DatePicker({ date, setDate }: { date: Date | undefined, setDate: (d: Date | undefined) => void }) {
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <Button
+                    variant={"outline"}
+                    className={cn(
+                        "w-[280px] justify-start text-left font-normal",
+                        !date && "text-muted-foreground"
+                    )}
+                >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {date ? format(date, "PPP") : <span>Pick a date</span>}
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0">
+                <div className="p-4 bg-background border rounded-md shadow-md">
+                     {/* Fallback simple input if Calendar component not fully set up in previous steps */}
+                     <input
+                        type="date"
+                        className="p-2 border rounded"
+                        value={date ? format(date, 'yyyy-MM-dd') : ''}
+                        onChange={(e) => setDate(e.target.valueAsDate || undefined)}
+                     />
+                </div>
+            </PopoverContent>
+        </Popover>
+    );
+}
 
 export default function PlannerPage() {
     const [tests, setTests] = useState<TestCase[]>([]);
     const [loading, setLoading] = useState(true);
+    const [selectedTest, setSelectedTest] = useState<TestCase | null>(null);
+    const [newDate, setNewDate] = useState<Date | undefined>(undefined);
+
+    const fetchData = async () => {
+        setLoading(true);
+        const { testCases } = await getTestCases(1, 1000);
+        // Filter tests that HAVE a date for the planner view, OR show all in a "Backlog" section?
+        // Current requirement: Timeline view. So we need dates.
+        const formatted = testCases.filter((t: any) => t.date_completed).map((t: any) => ({
+            ...t,
+            dateCompleted: t.date_completed?.toISOString(),
+        }));
+        setTests(formatted as any);
+        setLoading(false);
+    };
 
     useEffect(() => {
-        const fetchData = async () => {
-            setLoading(true);
-            const data = await getTestCases();
-            if (data) setTests(data.filter((t: any) => t.date_completed) as any);
-            setLoading(false);
-        };
         fetchData();
     }, []);
 
-    // Simple grouping: Past, Today, Future (based on date_completed which acts as a "Scheduled/Completed" date here for demo)
+    const handleUpdateDate = async () => {
+        if (!selectedTest || !newDate) return;
+
+        await updateTestCase(selectedTest.id, { date_completed: newDate });
+        toast.success("Date updated");
+        setSelectedTest(null);
+        fetchData();
+    };
 
     // Group tests by date string
     const grouped: Record<string, TestCase[]> = {};
@@ -41,7 +93,7 @@ export default function PlannerPage() {
         <main className="container mx-auto p-4 md:p-8 space-y-6">
             <div>
                 <h1 className="text-3xl font-bold tracking-tight">Project Planner</h1>
-                <p className="text-muted-foreground">Timeline of test execution.</p>
+                <p className="text-muted-foreground">Timeline of scheduled tests. Click a test to reschedule.</p>
             </div>
 
             {loading ? (
@@ -54,9 +106,9 @@ export default function PlannerPage() {
                             <h3 className="text-lg font-semibold mb-2">{format(parseISO(date), 'EEEE, MMMM do, yyyy')}</h3>
                             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                                 {grouped[date].map(test => (
-                                    <Card key={test.id} className="hover:bg-muted/50 transition-colors">
+                                    <Card key={test.id} className="hover:bg-muted/50 transition-colors cursor-pointer" onClick={() => { setSelectedTest(test); setNewDate(parseISO(test.dateCompleted!)); }}>
                                         <CardHeader className="p-4 pb-2">
-                                            <CardTitle className="text-base"><Link href={`/tests/${test.id}`} className="hover:underline">{test.title}</Link></CardTitle>
+                                            <CardTitle className="text-base">{test.title}</CardTitle>
                                         </CardHeader>
                                         <CardContent className="p-4 pt-0">
                                             <div className="flex justify-between items-center text-sm text-muted-foreground">
@@ -73,6 +125,30 @@ export default function PlannerPage() {
                     )}
                 </div>
             )}
+
+            <Dialog open={!!selectedTest} onOpenChange={(open) => !open && setSelectedTest(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Reschedule Test</DialogTitle>
+                    </DialogHeader>
+                    <div className="py-4">
+                        <p className="mb-4 font-medium">{selectedTest?.title}</p>
+                        <div className="flex flex-col gap-2">
+                            <label className="text-sm font-medium">Select New Date</label>
+                            <input
+                                type="date"
+                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                value={newDate ? format(newDate, 'yyyy-MM-dd') : ''}
+                                onChange={(e) => setNewDate(e.target.valueAsDate || undefined)}
+                            />
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setSelectedTest(null)}>Cancel</Button>
+                        <Button onClick={handleUpdateDate}>Save Changes</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </main>
     );
 }

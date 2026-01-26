@@ -5,13 +5,23 @@ import bcrypt from 'bcryptjs';
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { LoginSchema, SignupSchema } from '@/lib/schemas';
 
 const SECRET_KEY = process.env.JWT_SECRET || 'your-secret-key-change-it-in-prod';
 const key = new TextEncoder().encode(SECRET_KEY);
 
 export async function login(formData: FormData) {
-    const email = formData.get('email') as string;
-    const password = formData.get('password') as string;
+    const rawData = {
+        email: formData.get('email') as string,
+        password: formData.get('password') as string,
+    };
+
+    const validation = LoginSchema.safeParse(rawData);
+    if (!validation.success) {
+        return { error: "Invalid input" };
+    }
+
+    const { email, password } = validation.data;
 
     const user = await prisma.profile.findUnique({ where: { email } });
 
@@ -58,9 +68,18 @@ export async function getSession() {
 }
 
 export async function signup(formData: FormData) {
-    const email = formData.get('email') as string;
-    const password = formData.get('password') as string;
-    const fullName = formData.get('fullName') as string;
+    const rawData = {
+        email: formData.get('email') as string,
+        password: formData.get('password') as string,
+        fullName: formData.get('fullName') as string,
+    };
+
+    const validation = SignupSchema.safeParse(rawData);
+    if (!validation.success) {
+        return { error: "Invalid input: " + validation.error.issues[0].message };
+    }
+
+    const { email, password, fullName } = validation.data;
 
     const existingUser = await prisma.profile.findUnique({ where: { email } });
     if (existingUser) return { error: 'User already exists' };

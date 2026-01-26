@@ -106,8 +106,7 @@ export default function TestDetailPage() {
     useEffect(() => { if (testId) fetchTestData(); }, [testId]);
     
     const handleSaveHeaderField = async (field: 'title' | 'description' | 'responsible') => {
-        // ... (Logic mostly same, just calling updateTestCase)
-        let updateData: { [key: string]: any } = { };
+        const updateData: { [key: string]: any } = { };
         if (field === 'description') {
             updateData['description'] = headerEditText;
             updateData['description_json'] = editorStateJSON ? JSON.parse(editorStateJSON) : null;
