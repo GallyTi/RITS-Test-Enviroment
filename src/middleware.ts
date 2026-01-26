@@ -1,36 +1,38 @@
-// middleware.ts
-import { createMiddlewareClient } from '@supabase/auth-helpers-nextjs';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { jwtVerify } from 'jose';
+
+const SECRET_KEY = process.env.JWT_SECRET || 'your-secret-key-change-it-in-prod';
+const key = new TextEncoder().encode(SECRET_KEY);
 
 export async function middleware(req: NextRequest) {
-  const res = NextResponse.next();
-  const supabase = createMiddlewareClient({ req, res });
+  const session = req.cookies.get('session')?.value;
+  const { pathname } = req.nextUrl;
 
-  // Obnovíme session, ak je to potrebné
-  await supabase.auth.getSession();
-  
-  const { data: { session } } = await supabase.auth.getSession();
+  const publicRoutes = ['/login', '/signup', '/forgot-password', '/reset-password'];
+  const isPublic = publicRoutes.some(route => pathname.startsWith(route));
 
-  // Zoznam verejne prístupných stránok
-  const publicPaths = ['/login', '/signup', '/forgot-password', '/reset-password'];
-
-  // Ak používateľ NIE JE prihlásený a snaží sa dostať na chránenú stránku
-  if (!session && !publicPaths.includes(req.nextUrl.pathname)) {
+  if (!session && !isPublic) {
     return NextResponse.redirect(new URL('/login', req.url));
   }
 
-  // Ak používateľ JE prihlásený a snaží sa dostať na verejnú stránku
-  if (session && publicPaths.includes(req.nextUrl.pathname)) {
-    return NextResponse.redirect(new URL('/', req.url));
+  if (session) {
+    try {
+        await jwtVerify(session, key);
+        if (isPublic) {
+             return NextResponse.redirect(new URL('/', req.url));
+        }
+    } catch (e) {
+        // Invalid session
+        const res = NextResponse.redirect(new URL('/login', req.url));
+        res.cookies.delete('session');
+        return res;
+    }
   }
-  
-  return res;
+
+  return NextResponse.next();
 }
 
-// Konfigurácia ostáva rovnaká
 export const config = {
-  matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|screenshots).*)',
-  ],
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico).*)'],
 };

@@ -1,0 +1,154 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  // url removed as per Prisma 7 requirement
+}
+
+model Profile {
+  id         String   @id @default(uuid())
+  email      String   @unique
+  password   String?  // Hashované heslo
+  full_name  String?
+  avatar_url String?
+  role       String?  @default("user") // "admin", "user", etc.
+
+  created_at DateTime @default(now())
+  updated_at DateTime @default(now()) @updatedAt
+
+  test_cases_created     TestCase[]  @relation("CreatedBy")
+  test_cases_updated     TestCase[]  @relation("UpdatedBy")
+  test_steps_updated     TestStep[]  @relation("StepUpdatedBy")
+  test_steps_assigned    TestStep[]  @relation("StepAssignedTo")
+  bug_reports            BugReport[]
+  bug_reports_reported   BugReport[] @relation("BugReportedBy")
+  time_logs              TimeLog[]
+
+  @@map("profiles")
+}
+
+model TestCase {
+  id               String   @id @default(uuid())
+  title            String
+  description      String?
+  description_json Json?
+  responsible      String?
+  status           String
+  date_completed   DateTime?
+  category         String?
+  failure_reason   String?
+
+  created_by       String?
+  creator          Profile? @relation("CreatedBy", fields: [created_by], references: [id])
+
+  updated_by       String?
+  updater          Profile? @relation("UpdatedBy", fields: [updated_by], references: [id])
+
+  updated_at       DateTime @default(now()) @updatedAt
+
+  steps            TestStep[]
+
+  epic_id          String?
+  epic             Epic?    @relation(fields: [epic_id], references: [id])
+
+  related_tests_source TestCaseRelation[] @relation("SourceTest")
+  related_tests_target TestCaseRelation[] @relation("TargetTest")
+
+  bug_reports      BugReport[]
+
+  @@map("test_cases")
+}
+
+model TestStep {
+  id                   Int      @id @default(autoincrement())
+  test_case_id         String
+  test_case            TestCase @relation(fields: [test_case_id], references: [id], onDelete: Cascade)
+
+  description          String
+  description_json     Json?
+  expected_result      String?
+  expected_result_json Json?
+
+  status               String
+  comments             Json?    // Array of StepComment objects
+  image_gallery        Json?    // Array of Image objects
+  history              Json?    // Array of History objects
+  notes                String?
+
+  assignee_id          String?
+  assignee             Profile? @relation("StepAssignedTo", fields: [assignee_id], references: [id])
+
+  updated_by           String?
+  updater              Profile? @relation("StepUpdatedBy", fields: [updated_by], references: [id])
+
+  updated_at           DateTime @default(now()) @updatedAt
+
+  bug_reports          BugReport[]
+
+  @@map("test_steps")
+}
+
+model Epic {
+  id          String     @id @default(uuid())
+  title       String
+  description String?
+  status      String?
+  test_cases  TestCase[]
+
+  @@map("epics")
+}
+
+model TestCaseRelation {
+  id             String   @id @default(uuid())
+  source_test_id String
+  source_test    TestCase @relation("SourceTest", fields: [source_test_id], references: [id])
+
+  target_test_id String
+  target_test    TestCase @relation("TargetTest", fields: [target_test_id], references: [id])
+
+  relation_type  String   @default("related")
+
+  @@unique([source_test_id, target_test_id])
+  @@map("test_case_relations")
+}
+
+model BugReport {
+  id           String   @id @default(uuid())
+  description  String
+  status       String   @default("Open")
+  created_at   DateTime @default(now())
+
+  test_case_id String?
+  test_case    TestCase? @relation(fields: [test_case_id], references: [id])
+
+  test_step_id Int?
+  test_step    TestStep? @relation(fields: [test_step_id], references: [id])
+
+  reporter_id  String?
+  reporter     Profile?  @relation("BugReportedBy", fields: [reporter_id], references: [id])
+
+  // Back-relation needed for Profile.bug_reports
+  profile_id   String?
+  profile      Profile?  @relation(fields: [profile_id], references: [id])
+
+  image_url    String?
+
+  @@map("bug_reports")
+}
+
+model TimeLog {
+  id               String   @id @default(uuid())
+  user_id          String
+  user             Profile  @relation(fields: [user_id], references: [id])
+
+  task_description String
+  start_time       DateTime
+  end_time         DateTime?
+  duration_minutes Int?
+
+  @@map("time_logs")
+}

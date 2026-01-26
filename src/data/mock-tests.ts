@@ -8,20 +8,36 @@ export const MOCK_TEST_CASES: TestCase[] = [
     responsible: "Vitek Tomas",
     status: 'Failed',
     dateCompleted: "2025-09-24T11:15:00Z",
+    updated_at: null,
+    updated_by: null,
+    created_by: null,
+    description_json: null,
+    category: "Logistics",
+    failureReason: "IDoc error",
     steps: [
       {
         id: 1,
         description: "Create LOG docs - 1x DelNote (= SeS1), 1x ShipmDoc (= SeS1)",
         expectedResult: "LOG docs created in GOB",
         status: 'Passed',
-        imageGallery: [{ id: 'img-1-1', url: '/screenshots/step-1-1.png', caption: 'GOB document creation' }]
+        imageGallery: [{ id: 'img-1-1', url: '/screenshots/step-1-1.png', caption: 'GOB document creation' }],
+        assignee_id: null,
+        updated_at: null,
+        updated_by: null,
+        description_json: null,
+        expected_result_json: null
       },
       {
         id: 2,
         description: "Start delivery on POS on SeS 1",
         expectedResult: "Delivery monitoring started in POS",
         status: 'Passed',
-        imageGallery: [{ id: 'img-1-2', url: '/screenshots/step-1-2.png', caption: 'POS delivery monitoring' }]
+        imageGallery: [{ id: 'img-1-2', url: '/screenshots/step-1-2.png', caption: 'POS delivery monitoring' }],
+        assignee_id: null,
+        updated_at: null,
+        updated_by: null,
+        description_json: null,
+        expected_result_json: null
       },
       {
         id: 3,
@@ -29,6 +45,11 @@ export const MOCK_TEST_CASES: TestCase[] = [
         expectedResult: "Sales transactions done",
         status: 'Passed',
         // Tento krok nemá obrázky
+        assignee_id: null,
+        updated_at: null,
+        updated_by: null,
+        description_json: null,
+        expected_result_json: null
       },
       {
         id: 4,
@@ -42,7 +63,12 @@ export const MOCK_TEST_CASES: TestCase[] = [
         imageGallery: [
             { id: 'img-1-4', url: '/screenshots/step-1-4.png', caption: 'IDoc error screen' },
             { id: 'img-2-1', url: '/screenshots/step-1-1.png', caption: 'Related report' } // Príklad viacerých obrázkov
-        ]
+        ],
+        assignee_id: null,
+        updated_at: null,
+        updated_by: null,
+        description_json: null,
+        expected_result_json: null
       },
       {
         id: 5,
@@ -50,6 +76,11 @@ export const MOCK_TEST_CASES: TestCase[] = [
         expectedResult: "Shipment status checked and correct",
         status: 'Not Started',
         // Tento krok nemá obrázky
+        assignee_id: null,
+        updated_at: null,
+        updated_by: null,
+        description_json: null,
+        expected_result_json: null
       }
     ]
   },
@@ -60,6 +91,12 @@ export const MOCK_TEST_CASES: TestCase[] = [
     responsible: "Olbert Matus",
     status: 'Passed',
     dateCompleted: "2025-09-23T15:00:00Z",
+    updated_at: null,
+    updated_by: null,
+    created_by: null,
+    description_json: null,
+    category: "Smoke Test",
+    failureReason: null,
     steps: [
        {
         id: 1,
@@ -67,12 +104,22 @@ export const MOCK_TEST_CASES: TestCase[] = [
         expectedResult: "Report generated without errors",
         status: 'Passed',
         imageGallery: [{ id: 'img-1-2', url: '/screenshots/step-1-2.png', caption: 'POS delivery monitoring' }],
+        assignee_id: null,
+        updated_at: null,
+        updated_by: null,
+        description_json: null,
+        expected_result_json: null
       },
       {
         id: 2,
         description: "Verify financial reconciliation",
         expectedResult: "All transactions reconciled",
         status: 'Passed',
+        assignee_id: null,
+        updated_at: null,
+        updated_by: null,
+        description_json: null,
+        expected_result_json: null
       }
     ]
   }

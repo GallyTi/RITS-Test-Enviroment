@@ -1,42 +1,73 @@
 // src/components/UserNav.tsx
 'use client';
 
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/context/AuthContext";
-import { Button } from "./ui/button";
-import { supabase } from "@/lib/supabaseClient";
 import { useRouter } from "next/navigation";
-import { LogOut, Loader2 } from "lucide-react";
 
 export default function UserNav() {
-    // ZMENA: Získame aj 'profile'
-    const { user, profile, loading } = useAuth();
-    const router = useRouter();
+  const { user, signOut } = useAuth();
+  const router = useRouter();
 
-    const handleLogout = async () => {
-        await supabase.auth.signOut();
-        router.push('/login');
-    };
+  const handleSignOut = async () => {
+    await signOut();
+    router.refresh();
+  };
 
-    if (loading) {
-        return (
-            <div className="flex items-center space-x-4">
-                <div className="h-5 w-24 bg-gray-200 rounded-md animate-pulse" />
-                <Loader2 className="h-4 w-4 animate-spin" />
-            </div>
-        );
-    }
-    
-    if (!user) return null;
+  const getInitials = (name: string) => {
+      return name
+        ?.split(' ')
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+        .substring(0, 2);
+  };
 
-    return (
-        <div className="flex items-center space-x-4">
-            {/* ZMENA: Zobrazujeme meno z profilu, s fallbackom na email */}
-            <span className="text-sm font-medium text-gray-600">
-                {profile?.full_name || user.email}
-            </span>
-            <Button variant="ghost" size="icon" onClick={handleLogout} title="Log Out">
-                <LogOut className="h-4 w-4" />
-            </Button>
-        </div>
-    );
+  if (!user) return null;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+          <Avatar className="h-8 w-8">
+            <AvatarImage src="/avatars/01.png" alt={user.email} />
+            <AvatarFallback>{getInitials(user.full_name || user.email)}</AvatarFallback>
+          </Avatar>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-56" align="end" forceMount>
+        <DropdownMenuLabel className="font-normal">
+          <div className="flex flex-col space-y-1">
+            <p className="text-sm font-medium leading-none">{user.full_name}</p>
+            <p className="text-xs leading-none text-muted-foreground">
+              {user.email}
+            </p>
+          </div>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem>
+            Profile
+          </DropdownMenuItem>
+          <DropdownMenuItem>
+            Settings
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={handleSignOut}>
+          Log out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
